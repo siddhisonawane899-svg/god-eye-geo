@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>God-Eye 3D Geospatial Telemetry</title>
+  <script src="https://unpkg.com/globe.gl"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at center, #050a18 0%, #000000 100%);
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #f1f5f9;
+    }
+    #globe { width: 100vw; height: 100vh; }
+
+    /* Top Command HUD */
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+    .panel {
+      pointer-events: auto;
+      background: rgba(10, 16, 30, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+      border-radius: 10px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+    .brand {
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding-right: 6px;
+      border-right: 1px solid rgba(255,255,255,0.12);
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    label.toggle {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      user-select: none;
+      color: #e2e8f0;
+    }
+    .swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    input[type="text"] {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #f8fafc;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 12px;
+      width: 155px;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: #38bdf8;
+    }
+    button {
+      background: #1d4ed8;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: background 0.15s, transform 0.1s;
+    }
+    button:hover { background: #2563eb; }
+    button:active { transform: scale(0.97); }
+    button.secondary {
+      background: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+    }
+    button.secondary:hover { background: rgba(51, 65, 85, 0.95); }
+    button.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
+    #status {
+      font-size: 12px;
+      color: #94a3b8;
+      min-width: 110px;
+      text-align: right;
+    }
+
+    /* Bottom-Left Inspector Card */
+    #inspector {
+      position: fixed;
+      bottom: 18px;
+      left: 14px;
+      z-index: 20;
+      background: rgba(10, 16, 30, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #e2e8f0;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      font-size: 12.5px;
+      min-width: 250px;
+      display: none;
+    }
+    .insp-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .insp-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .close-btn {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 4px;
+      cursor: pointer;
+    }
+    .close-btn:hover { color: #f8fafc; background: transparent; }
+    .insp-row {
+      display: flex;
+      justify-content: space-between;
+      margin: 4px 0;
+    }
+    .insp-key { color: #94a3b8; }
+    .insp-val { font-family: monospace; color: #f1f5f9; }
+    .insp-actions {
+      margin-top: 10px;
+      display: flex;
+      gap: 6px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      background: rgba(56, 189, 248, 0.2);
+      color: #7dd3fc;
+      margin-left: 6px;
+    }
+    .badge.flight { background: rgba(255, 183, 3, 0.2); color: #fcd34d; }
+    .badge.ship { background: rgba(0, 180, 216, 0.2); color: #67e8f9; }
+    .badge.satellite { background: rgba(255, 77, 141, 0.2); color: #f9a8d4; }
+
+    /* Bottom-Right Quick Stats */
+    #stats {
+      position: fixed;
+      bottom: 18px;
+      right: 14px;
+      z-index: 20;
+      background: rgba(10, 16, 30, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="panel">
+      <div class="brand"><span class="pulse-dot"></span> GOD-EYE GEO</div>
+      <label class="toggle">
+        <input type="checkbox" id="flights" checked />
+        <span class="swatch" style="background:#ffb703"></span> Flights
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="ships" checked />
+        <span class="swatch" style="background:#00b4d8"></span> Ships
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="sats" checked />
+        <span class="swatch" style="background:#ff4d8d"></span> Satellites
+      </label>
+    </div>
+
+    <div class="panel">
+      <input type="text" id="searchInput" placeholder="Search ID (e.g. ISS, FLT)..." />
+      <button id="searchBtn" class="secondary" type="button">Find</button>
+      <button id="pauseBtn" class="secondary" type="button">Pause</button>
+      <button id="rotateBtn" class="secondary active" type="button">Auto-Spin</button>
+      <button id="resetBtn" class="secondary" type="button">Reset</button>
+      <button id="voiceBtn" type="button">Voice</button>
+      <span id="status">Connecting...</span>
+    </div>
+  </div>
+
+  <div id="inspector"></div>
+
+  <div id="stats">
+    <span>Flights: <strong id="cntFlight">0</strong></span>
+    <span>Ships: <strong id="cntShip">0</strong></span>
+    <span>Sats: <strong id="cntSat">0</strong></span>
+  </div>
+
+  <div id="globe"></div>
+
+  <script>
+    const inspector = document.getElementById('inspector');
+    const statusEl = document.getElementById('status');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const rotateBtn = document.getElementById('rotateBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const searchInput = document.getElementById('searchInput');
+    const searchBtn = document.getElementById('searchBtn');
+
+    let isPaused = false;
+    let selectedEntity = null;
+
+    const globe = Globe()(document.getElementById('globe'))
+      .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+      .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+      .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+      .atmosphereColor('#38bdf8')
+      .atmosphereAltitude(0.18)
+      .pointLat('lat')
+      .pointLng('lon')
+      .pointAltitude('alt')
+      .pointColor('color')
+      .pointRadius('size')
+      .pointLabel(d => `${d.domain.toUpperCase()}: ${d.label || d.id}`)
+      .onPointClick(d => showInspector(d))
+      .arcColor('color')
+      .arcDashLength(0.45)
+      .arcDashGap(0.2)
+      .arcDashAnimateTime(1800)
+      .arcStroke(0.55);
+
+    const controls = globe.controls();
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.45;
+    controls.enableDamping = true;
+
+    const showInspector = d => {
+      selectedEntity = d;
+      inspector.style.display = 'block';
+      inspector.innerHTML =
+        `<div class="insp-header">` +
+          `<div><span class="insp-title">${d.label || d.id}</span>` +
+          `<span class="badge ${d.domain}">${d.domain}</span></div>` +
+          `<button class="close-btn" id="closeInsp" title="Close">&times;</button>` +
+        `</div>` +
+        `<div class="insp-row"><span class="insp-key">Source</span><span class="insp-val">${d.source || 'local'}</span></div>` +
+        `<div class="insp-row"><span class="insp-key">Latitude</span><span class="insp-val">${d.lat.toFixed(3)}&deg;</span></div>` +
+        `<div class="insp-row"><span class="insp-key">Longitude</span><span class="insp-val">${d.lon.toFixed(3)}&deg;</span></div>` +
+        `<div class="insp-row"><span class="insp-key">Altitude</span><span class="insp-val">${d.alt.toFixed(3)}</span></div>` +
+        `<div class="insp-actions">` +
+          `<button id="zoomEntityBtn" type="button">Zoom Here</button>` +
+          `<button id="clearInspBtn" class="secondary" type="button">Clear</button>` +
+        `</div>`;
+
+      document.getElementById('closeInsp').onclick = closeInspector;
+      document.getElementById('clearInspBtn').onclick = closeInspector;
+      document.getElementById('zoomEntityBtn').onclick = () => {
+        globe.pointOfView({ lat: d.lat, lng: d.lon, altitude: 1.4 }, 1000);
+      };
+    };
+
+    const closeInspector = () => {
+      selectedEntity = null;
+      inspector.style.display = 'none';
+    };
+
+    const makeEntities = (count, domain, color, altBase, altSpread, size) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${domain}-${i}`,
+        label: `${domain.toUpperCase()} ${i + 1}`,
+        domain,
+        source: 'simulated',
+        lat: (Math.random() - 0.5) * 140,
+        lon: (Math.random() - 0.5) * 360,
+        alt: altBase + Math.random() * altSpread,
+        dLon: (Math.random() - 0.3) * 0.35,
+        color,
+        size
+      }));
+
+    let flights = makeEntities(40, 'flight', '#ffb703', 0.03, 0.03, 0.95);
+    const ships = makeEntities(80, 'ship', '#00b4d8', 0.005, 0.005, 0.8);
+    let satellites = makeEntities(35, 'satellite', '#ff4d8d', 0.16, 0.12, 1.2);
+
+    const state = { flight: true, ship: true, satellite: true };
+    const setCheckbox = (id, checked) => {
+      const el = document.getElementById(id);
+      el.checked = checked;
+      state[id === 'sats' ? 'satellite' : id] = checked;
+    };
+
+    ['flights', 'ships', 'sats'].forEach(id => {
+      document.getElementById(id).addEventListener('change', e => {
+        state[id === 'sats' ? 'satellite' : id] = e.target.checked;
+        updateArcs();
+      });
+    });
+
+    pauseBtn.onclick = () => {
+      isPaused = !isPaused;
+      pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
+      pauseBtn.classList.toggle('active', isPaused);
+    };
+
+    rotateBtn.onclick = () => {
+      controls.autoRotate = !controls.autoRotate;
+      rotateBtn.classList.toggle('active', controls.autoRotate);
+    };
+
+    resetBtn.onclick = () => {
+      globe.pointOfView({ lat: 20, lng: 0, altitude: 2.3 }, 1000);
+    };
+
+    const runSearch = () => {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) return;
+      const all = [...flights, ...ships, ...satellites];
+      const match = all.find(e =>
+        (e.label || '').toLowerCase().includes(q) ||
+        (e.id || '').toLowerCase().includes(q)
+      );
+      if (match) {
+        showInspector(match);
+        globe.pointOfView({ lat: match.lat, lng: match.lon, altitude: 1.5 }, 1200);
+        statusEl.textContent = `Found: ${match.label}`;
+      } else {
+        statusEl.textContent = `No match: "${q}"`;
+      }
+    };
+    searchBtn.onclick = runSearch;
+    searchInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') runSearch();
+    });
+
+    const speak = text => {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    };
+
+    const updateArcs = () => {
+      const arcs = [];
+      if (state.flight) {
+        flights.slice(0, 18).forEach(f => {
+          arcs.push({
+            startLat: f.lat,
+            startLng: f.lon,
+            endLat: f.lat + (Math.random() - 0.5) * 18,
+            endLng: f.lon + 25,
+            color: ['rgba(255,183,3,0.1)', 'rgba(255,183,3,0.9)']
+          });
+        });
+      }
+      if (state.satellite) {
+        satellites.slice(0, 14).forEach(s => {
+          arcs.push({
+            startLat: s.lat,
+            startLng: s.lon,
+            endLat: -s.lat * 0.6,
+            endLng: s.lon + 55,
+            color: ['rgba(255,77,141,0.1)', 'rgba(255,77,141,0.95)']
+          });
+        });
+      }
+      globe.arcsData(arcs);
+    };
+
+    const updateStats = () => {
+      document.getElementById('cntFlight').textContent = state.flight ? flights.length : 0;
+      document.getElementById('cntShip').textContent = state.ship ? ships.length : 0;
+      document.getElementById('cntSat').textContent = state.satellite ? satellites.length : 0;
+    };
+
+    fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json')
+      .then(r => (r.ok ? r.json() : Promise.reject()))
+      .then(rows => {
+        if (!Array.isArray(rows) || !rows.length) return;
+        satellites = rows.slice(0, 40).map((row, idx) => ({
+          id: `sat-${row.NORAD_CAT_ID || idx}`,
+          label: row.OBJECT_NAME || `SAT ${idx + 1}`,
+          domain: 'satellite',
+          source: 'celestrak',
+          lat: ((idx * 37) % 140) - 70,
+          lon: ((idx * 53) % 360) - 180,
+          alt: 0.18 + (idx % 5) * 0.03,
+          dLon: 0.45,
+          color: '#ff4d8d',
+          size: 1.3
+        }));
+        updateArcs();
+        updateStats();
+      })
+      .catch(() => {});
+
+    const pollTelemetry = () => {
+      if (isPaused) return;
+      fetch('/telemetry')
+        .then(r => (r.ok ? r.json() : Promise.reject()))
+        .then(data => {
+          if (!Array.isArray(data.flights) || !data.flights.length) return;
+          flights = data.flights.map((f, i) => ({
+            id: f.id || `srv-${i}`,
+            label: f.label || `FLT ${i + 1}`,
+            domain: 'flight',
+            source: f.source || data.source || 'server',
+            lat: f.lat,
+            lon: f.lon,
+            alt: f.alt ?? 0.04,
+            dLon: 0.08,
+            color: '#ffb703',
+            size: 1.0
+          }));
+          statusEl.textContent = `${data.source === 'opensky' ? 'OpenSky LIVE' : 'Simulated'}: ${flights.length} flights`;
+          updateArcs();
+          updateStats();
+        })
+        .catch(() => {
+          statusEl.textContent = 'Feed: offline';
+        });
+    };
+
+    pollTelemetry();
+    updateArcs();
+    updateStats();
+    setInterval(pollTelemetry, 5000);
+
+    setInterval(() => {
+      const all = [...flights, ...ships, ...satellites];
+      if (!isPaused) {
+        for (const e of all) {
+          e.lon += e.dLon;
+          if (e.lon > 180) e.lon -= 360;
+          if (e.lon < -180) e.lon += 360;
+        }
+      }
+      globe.pointsData(all.filter(e => state[e.domain]));
+      updateStats();
+    }, 120);
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const voiceBtn = document.getElementById('voiceBtn');
+
+    if (SpeechRecognition && voiceBtn) {
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-US';
+      voiceBtn.onclick = () => {
+        statusEl.textContent = 'Listening...';
+        rec.start();
+      };
+      rec.onresult = event => {
+        const cmd = event.results[0][0].transcript.toLowerCase();
+        statusEl.textContent = `"${cmd}"`;
+        if (cmd.includes('india')) {
+          globe.pointOfView({ lat: 20.6, lng: 78.9, altitude: 1.6 }, 1200);
+          speak('Zooming to India');
+        } else if (cmd.includes('europe')) {
+          globe.pointOfView({ lat: 48.5, lng: 14.0, altitude: 1.6 }, 1200);
+          speak('Zooming to Europe');
+        } else if (cmd.includes('reset')) {
+          globe.pointOfView({ lat: 20, lng: 0, altitude: 2.3 }, 1200);
+          speak('Resetting view');
+        } else if (cmd.includes('flights only')) {
+          setCheckbox('flights', true); setCheckbox('ships', false); setCheckbox('sats', false);
+          updateArcs();
+          speak('Showing flights only');
+        } else if (cmd.includes('ships only')) {
+          setCheckbox('flights', false); setCheckbox('ships', true); setCheckbox('sats', false);
+          updateArcs();
+          speak('Showing ships only');
+        } else if (cmd.includes('hide satellites')) {
+          setCheckbox('sats', false);
+          updateArcs();
+          speak('Hiding satellites');
+        } else if (cmd.includes('show satellites')) {
+          setCheckbox('sats', true);
+          updateArcs();
+          speak('Showing satellites');
+        } else if (cmd.includes('pause')) {
+          if (!isPaused) pauseBtn.click();
+          speak('Simulation paused');
+        } else if (cmd.includes('resume')) {
+          if (isPaused) pauseBtn.click();
+          speak('Simulation resumed');
+        }
+      };
+      rec.onerror = () => { statusEl.textContent = 'Mic error'; };
+    } else if (voiceBtn) {
+      voiceBtn.disabled = true;
+      statusEl.textContent = 'No speech API';
+    }
+  </script>
+</body>
+</html>
