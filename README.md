@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://god-igeo.onrender.com">
+  <a href="https://god-eye-geo.onrender.com">
     <img src="https://img.shields.io/badge/🚀_LIVE_DEMO-Launch_Project-00C853?style=for-the-badge" />
   </a>
 </p>
